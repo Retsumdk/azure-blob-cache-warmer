@@ -1,0 +1,53 @@
+azure-blob-cache-warmer — offline demo
+5 blobs in container 'media', 1.5 KiB total; no network, no account
+transport: FakeTransport over FakeBlobService
+
+1. plan — what would be fetched, and why
+   5 to fetch, 0 unchanged, 1.5 KiB to transfer
+   missing  alpha.txt (24 B)
+   missing  beta.bin (512 B)
+   missing  delta.json (30 B)
+   missing  epsilon.log (208 B)
+   missing  gamma.csv (808 B)
+   ok   plan marks all five blobs missing
+
+2. warm — one request is throttled and retried
+   5 planned · 5 fetched · 0 unchanged · 1.5 KiB written · 0.00s
+   ok   five blobs fetched
+   ok   a 503 was retried, not surfaced
+   ok   1.5 KiB landed in the cache
+   ok   every payload digest matches
+
+3. warm again — nothing to do
+   0 planned · 0 fetched · 5 unchanged · 0 B written · 0.00s
+   ok   second run fetched nothing
+   ok   second run issued no blob GET
+
+4. revalidate — four 304s, one changed blob
+   5 planned · 1 fetched · 0 unchanged · 4 revalidated (304) · 816 B written · 0.00s
+   ok   four entries revalidated with 304
+   ok   only the changed blob was transferred
+   ok   conditional GET used If-None-Match
+
+5. verify — a truncated payload is caught and repaired
+   checked 5 · problems 1 · size mismatches 1
+   ok   truncation detected as a size mismatch
+   ok   repair dropped the damaged entry
+
+6. resume — an interrupted download continues from its last byte
+   partial kept 12 bytes · 2 planned · 2 fetched · 3 unchanged · 542 B written · 0.00s
+   ok   resume sent a ranged GET
+   ok   the two damaged blobs were re-fetched
+
+7. evict — the budget is enforced least-recently-used first
+   removed 3 entries, freed 1.0 KiB, 542 B remain (target 1.0 KiB)
+   ok   cache now fits the budget
+   ok   eviction removed entries rather than nothing
+   3 planned · 3 fetched · 2 unchanged · 1.0 KiB written · 0.00s
+   ok   the evicted blobs came back
+
+cache: 5 entries, 1.6 KiB
+requests issued: 23 · signature failures: 0
+   ok   every request was signed correctly
+
+RESULT: PASS (18/18 checks)
